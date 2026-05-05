@@ -1,0 +1,6 @@
+/.vagrant
+*.log
+*.box
+lb_key.pub
+client1.ovpn
+netdata_api_key.txt
