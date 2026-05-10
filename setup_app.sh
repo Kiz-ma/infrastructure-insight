@@ -2,7 +2,7 @@
 
 # Install requirements
 apt-get update -y
-apt-get install -y python3 netdata
+apt-get install -y python3 netdata docker.io
 
 # App data setup
 echo "I am the Application Server backend" > /home/devops/app_data.txt
@@ -34,6 +34,8 @@ EOF
 # allow requests from web servers
 ufw allow from 192.168.56.11 to any port 5000
 ufw allow from 192.168.56.12 to any port 5000
+sudo ufw allow from 192.168.56.11 to any port 8000
+sudo ufw allow from 192.168.56.12 to any port 8000
 ufw --force enable
 
 # Netdata setup
@@ -74,3 +76,8 @@ while ! ss -ant | grep "192.168.56.10:19999" | grep "ESTAB" >/dev/null; do
     ((COUNT++))
 done
 echo "Success: Streaming to Parent!"
+
+# Docker setup
+
+sudo systemctl enable --now docker
+sudo usermod -aG docker devops
