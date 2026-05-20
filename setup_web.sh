@@ -70,3 +70,8 @@ while ! ss -ant | grep "192.168.56.10:19999" | grep "ESTAB" >/dev/null; do
     ((COUNT++))
 done
 echo "Success: Streaming to Parent!"
+
+# Docker setup
+cd /vagrant/app/frontend
+sudo docker build -t infra-frontend .
+sudo docker run -d --name frontend-app -p 80:80 infra-frontend

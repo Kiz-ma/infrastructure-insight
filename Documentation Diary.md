@@ -24,3 +24,6 @@ For the dockerfile I'll have it pull a python slim image and install all the req
 
 ## Nginx changes
 I already have nginx set up to serve some static content in text files on app01, I'll make changes to have it serve the react front end and reroute any /api/ calls to the FastAPI backend I set up on app01. Also made ufw changes to allow port 8000 requests from web servers to the backend.
+
+## Frontend setup
+Before I try to even run vagrant, I'll set up a package.json to initialize a react app, an index.html to test it out, then an app.jsx and main.jsx to set up the dashboard with the API calling logic.
