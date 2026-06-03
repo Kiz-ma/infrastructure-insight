@@ -1,13 +1,12 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-export DEBIAN_FRONTEND=noninteractive
+source /vagrant/provision/common.sh
 
-# Install chrony for better time sync in VMs
-apt-get update -y
-apt-get install -y software-properties-common at ufw unattended-upgrades fail2ban chrony
+install_packages software-properties-common at ufw unattended-upgrades fail2ban chrony
 add-apt-repository -y universe
 
-# Force a sync immediately
+log "Forcing initial time sync"
 chronyc -a makestep
 
 cat <<EOF | sudo tee -a /etc/hosts

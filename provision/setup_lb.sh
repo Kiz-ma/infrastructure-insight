@@ -1,14 +1,13 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-export DEBIAN_FRONTEND=noninteractive
+source /vagrant/provision/common.sh
 
-# Install HAProxy and monitoring tools
-apt-get update -y
-apt-get install -y haproxy netdata uuid-runtime openvpn easy-rsa
+install_packages haproxy netdata uuid-runtime openvpn easy-rsa
 apt-get purge -y nginx nginx-common nginx-full
 apt-get autoremove -y
 
-# Setup HAProxy
+log "Deploying HAProxy configuration"
 echo "Deploying HAProxy configuration..."
 cp /vagrant/configs/haproxy.cfg /etc/haproxy/haproxy.cfg
 systemctl restart haproxy
@@ -18,8 +17,8 @@ sudo -u devops bash <<EOF
 if [ ! -f /home/devops/.ssh/id_ed25519 ]; then
     ssh-keygen -t ed25519 -N "" -f /home/devops/.ssh/id_ed25519
 fi
-cp /home/devops/.ssh/id_ed25519.pub /vagrant/lb_key.pub
-cp /home/devops/.ssh/id_ed25519 /vagrant/lb_key
+cp /home/devops/.ssh/id_ed25519.pub /vagrant/keys/lb_key.pub
+cp /home/devops/.ssh/id_ed25519 /vagrant/keys/lb_key
 cat /home/devops/.ssh/id_ed25519.pub >> /home/devops/.ssh/authorized_keys
 sort -u /home/devops/.ssh/authorized_keys -o /home/devops/.ssh/authorized_keys
 chmod 600 /home/devops/.ssh/authorized_keys
@@ -68,18 +67,18 @@ systemctl enable openvpn@server
     echo "<tls-auth>"
     cat /etc/openvpn/ta.key
     echo "</tls-auth>"
-} > /vagrant/client1.ovpn
-chmod 600 /vagrant/client1.ovpn
+} > /vagrant/keys/client1.ovpn
+chmod 600 /vagrant/keys/client1.ovpn
 
 # Netdata setup
 mkdir -p /etc/netdata
 
 # Handle API Key
-if [ ! -f /vagrant/netdata_api_key.txt ]; then
-    uuidgen > /vagrant/netdata_api_key.txt
-    chmod 600 /vagrant/netdata_api_key.txt
+if [ ! -f /vagrant/keys/netdata_api_key.txt ]; then
+    uuidgen > /vagrant/keys/netdata_api_key.txt
+    chmod 600 /vagrant/keys/netdata_api_key.txt
 fi
-NETDATA_API_KEY=$(cat /vagrant/netdata_api_key.txt | tr -d '\r\n')
+NETDATA_API_KEY=$(cat /vagrant/keys/netdata_api_key.txt | tr -d '\r\n')
 
 # Netdata configs
 cp /vagrant/configs/netdata.conf /etc/netdata/netdata.conf

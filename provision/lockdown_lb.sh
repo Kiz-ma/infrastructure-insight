@@ -1,5 +1,7 @@
-#!/bin/bash
-export DEBIAN_FRONTEND=noninteractive
+#!/usr/bin/env bash
+set -euo pipefail
+
+source /vagrant/provision/common.sh
 
 # Apply SSH Hardening
 rm -rf /etc/ssh/sshd_config.d/*
@@ -8,7 +10,7 @@ cp /vagrant/configs/sshd_config /etc/ssh/sshd_config
 systemctl restart ssh
 
 # UFW Firewall & NAT
-echo "Configuring UFW Firewall for Load Balancer..."
+log "Configuring UFW Firewall for Load Balancer"
 # Essential for VPN and SSH routing
 sysctl -w net.ipv4.ip_forward=1
 echo "net.ipv4.ip_forward=1" >> /etc/sysctl.conf
@@ -22,21 +24,18 @@ cat <<EOF >> /etc/ufw/before.rules
 COMMIT
 EOF
 
-ufw default deny incoming
-ufw default allow outgoing
-ufw allow 22/tcp
-ufw allow 80/tcp
-ufw allow 1194/udp
-ufw allow from 192.168.56.10 to any port 19999
-ufw allow from 192.168.56.11 to any port 19999
-ufw allow from 192.168.56.12 to any port 19999
-ufw allow from 192.168.56.13 to any port 19999
-ufw allow from 10.8.0.0/24 to any port 22
-ufw allow from 10.8.0.0/24 to any port 80
-ufw allow from 10.8.0.0/24 to any port 19999
-ufw allow from 10.0.2.2
-
-ufw --force enable
+ufw_allow_rules \
+  '22/tcp' \
+  '80/tcp' \
+  '1194/udp' \
+  'from 192.168.56.10 to any port 19999' \
+  'from 192.168.56.11 to any port 19999' \
+  'from 192.168.56.12 to any port 19999' \
+  'from 192.168.56.13 to any port 19999' \
+  'from 10.8.0.0/24 to any port 22' \
+  'from 10.8.0.0/24 to any port 80' \
+  'from 10.8.0.0/24 to any port 19999' \
+  'from 10.0.2.2'
 
 # Clean up
 rm -f /tmp/vagrant-shell

@@ -1,28 +1,30 @@
 # Infrastructure Insight
 
-An automated, containerized, and secure multi-VM DevOps diagnostics cluster with dynamic load-balancing, central telemetry aggregation, automated scheduled backups, and a live dashboard that shows the health status of all five VMs (`lb01`, `web01`, `web02`, `app01`, `backup01`).
+A 5-node cluster with load balancing, system monitoring, automated backups, and a live dashboard showing the health status of all VMs (`lb01`, `web01`, `web02`, `app01`, `backup01`).
 
 ## Architecture Overview
 
 The infrastructure consists of 5 virtual machines provisioned via Vagrant and VirtualBox:
 
+> Provisioning scripts are organized under `provision/` with reusable helpers in `provision/common.sh`. Generated keys and secrets are stored in `keys/`.
+
 1. **Load Balancer (`lb01` - 192.168.56.10):**
-   - Configured as a secure Jump-Box (VPN-only access with Mandatory 2FA/TOTP).
    - Runs HAProxy to load balance traffic across web servers (`web01` and `web02`).
-   - Acts as the Parent Netdata Hub to aggregate cluster monitoring.
+   - Collects system metrics from all VMs using Netdata.
+   - Includes OpenVPN server for optional remote access.
 2. **Web Server 1 (`web01` - 192.168.56.11):**
-   - Runs a containerized React SPA (`infra-frontend`) served by Nginx on port 80.
-   - Nginx proxies `/api/*` traffic directly to the backend application server on port 8000.
+   - Serves a React dashboard via Nginx on port 80.
+   - Proxies API requests to the backend server on port 8000.
    - Runs Netdata Child to stream system health stats to `lb01`.
 3. **Web Server 2 (`web02` - 192.168.56.12):**
-   - Configured identically to `web01` to provide high availability and load balancing demonstration.
+   - Mirror of `web01` for load balancing and redundancy.
 4. **Application Server (`app01` - 192.168.56.13):**
-   - Hosts the containerized FastAPI backend (`infra-backend`) exposing VM stats and real-time telemetry on port 8000.
-   - Runs Netdata Child streaming to `lb01`.
+   - Runs the FastAPI backend service on port 8000, providing VM stats and system metrics.
+   - Streams health data to the load balancer.
 5. **Backup Server (`backup01` - 192.168.56.14):**
-   - Dedicated backup runner executing weekly automated tar archives.
-   - Restores backups to any node in the cluster on command.
-   - Streams telemetry to `lb01`.
+   - Runs automated backups every Sunday at midnight.
+   - Can restore backups to any node on demand.
+   - Sends health data to the load balancer.
 
 ```mermaid
 graph TD
@@ -56,16 +58,15 @@ HAProxy will swap between web01 and web02 for each request made by the client, l
 
 ### 2. Diagnostic Dashboard (React + FastAPI)
 
-- **Automatic Polling:** Automatically refreshes system metrics (CPU load, memory allocation, OS specifications, hostname, uptime) every 3 seconds.
-- **Full Cluster Health:** Displays live status for all VMs in the cluster, including `lb01`, `web01`, `web02`, `app01`, and `backup01`.
-- **Dynamic Headers Verification:** Directly displays which web server responded (`X-Responding-Web-Server`) and which load balancing algorithm HAProxy executed (`X-Lb-Algorithm-Used`).
-- **Interactive Controls:** Toggle between algorithms directly on the dashboard.
+- **Live Metrics:** Updates CPU, memory, uptime, and other system details every 3 seconds.
+- **Cluster Status:** Shows which VMs are online and which are offline.
+- **Server Info:** Displays which web server handled each request and the load balancing algorithm in use.
 
 ### 3. Automated Weekly Backups
 
-- Schedules full backups of application data, `/home/devops`, and `/etc` directories on all target VMs.
-- Runs every Sunday at midnight using `cron` on the `backup01` server.
-- Uses strict key-based SSH authentication with constrained passwordless `tar` sudo rules to ensure high security.
+- Backs up all VMs every Sunday at midnight using `cron`.
+- Backs up application data and system configuration files.
+- Uses SSH keys and restricted sudo permissions for security.
 
 ---
 
@@ -84,19 +85,17 @@ Run the following command from the repository root:
 vagrant up
 ```
 
-_Note: The VMs will provision in order (`lb01`, `web01`, `web02`, `app01`, `backup01`). All SSH keys, firewall rules, and container orchestration tasks will configure automatically._
+_Note: VMs provision automatically in order. SSH keys, firewall rules, and containers are configured during setup._
 
 ### 2. Accessing the Application
 
-Since the load balancer is locked down to require a secure connection:
+Once provisioning completes, open your browser and access the dashboard
 
-1. Fetch the OpenVPN client profile from the repository root (`client1.ovpn`).
-2. Connect to the VPN using your preferred client (e.g., OpenVPN Connect).
-3. Access the dashboard:
+1. Access the dashboard:
    ```
    http://192.168.56.10/
    ```
-4. Access the Netdata analytics dashboard:
+2. Access the Netdata analytics dashboard:
    ```
    http://10.8.0.1:19999/
    ```
@@ -120,11 +119,17 @@ To restore data to any target node, run:
 
 ```bash
 vagrant ssh backup01
-sudo -u devops /usr/local/bin/restore_script.sh <backup_file_path> <target_server_ip>
+sudo -u devops /usr/local/bin/restore_to_target.sh <backup_file_path> <target_server_ip>
 ```
 
 _Example:_
 
 ```bash
-sudo -u devops /usr/local/bin/restore_script.sh /var/backups/infrastructure/192.168.56.13_backup_20260527_210226.tar.gz 192.168.56.13
+sudo -u devops /usr/local/bin/restore_to_target.sh /var/backups/infrastructure/192.168.56.13_backup_20260527_210226.tar.gz 192.168.56.13
+```
+
+To preview the backup contents before restoring, add `--dry-run`:
+
+```bash
+sudo -u devops /usr/local/bin/restore_to_target.sh /var/backups/infrastructure/192.168.56.13_backup_20260527_210226.tar.gz 192.168.56.13 --dry-run
 ```
