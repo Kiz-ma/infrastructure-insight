@@ -1,18 +1,21 @@
 #!/bin/bash
 
+export DEBIAN_FRONTEND=noninteractive
+
 # Install requirements
 apt-get update -y
-apt-get install -y python3 netdata docker.io
+apt-get install -y netdata docker.io uuid-runtime
 
-# App data setup
-echo "I am the Application Server backend" > /home/devops/app_data.txt
-chown devops:devops /home/devops/app_data.txt
+# Start and enable Docker daemon
+systemctl enable --now docker
+usermod -aG docker devops
 
-# Service setup
-cp /vagrant/configs/myapp.service /etc/systemd/system/myapp.service
+if systemctl is-active --quiet myapp; then
+    systemctl stop myapp
+    systemctl disable myapp
+fi
+rm -f /etc/systemd/system/myapp.service
 systemctl daemon-reload
-systemctl enable myapp
-systemctl start myapp
 
 # SSH setup
 sudo -u devops bash <<EOF
@@ -31,53 +34,42 @@ chmod 600 /home/devops/.ssh/authorized_keys
 EOF
 
 # Firewall setup
-# allow requests from web servers
-ufw allow from 192.168.56.11 to any port 5000
-ufw allow from 192.168.56.12 to any port 5000
-sudo ufw allow from 192.168.56.11 to any port 8000
-sudo ufw allow from 192.168.56.12 to any port 8000
+# Allow requests from web servers to FastAPI (Port 8000)
+ufw allow from 192.168.56.11 to any port 8000
+ufw allow from 192.168.56.12 to any port 8000
+# Allow inbound Netdata metrics streaming from web nodes
+ufw allow 19999/tcp
 ufw --force enable
 
-# Netdata setup
-while [ -z "$NETDATA_API_KEY" ]; do
-    if [ -f /vagrant/netdata_api_key.txt ]; then
-        NETDATA_API_KEY=$(cat /vagrant/netdata_api_key.txt | tr -d '\r\n')
-    else
-        NETDATA_API_KEY=$(ssh -o StrictHostKeyChecking=no devops@192.168.56.10 "cat /etc/netdata/netdata_api_key.txt" 2>/dev/null | tr -d '\r\n')
-    fi
-    [ -z "$NETDATA_API_KEY" ] && sleep 5
-done
+# Netdata parent setup
+# Generate a unique API key for the cluster if it doesn't exist yet
+if [ ! -f /etc/netdata/netdata_api_key.txt ]; then
+    NETDATA_API_KEY=$(uuidgen)
+    echo "$NETDATA_API_KEY" > /etc/netdata/netdata_api_key.txt
+    cp /etc/netdata/netdata_api_key.txt /vagrant/netdata_api_key.txt
+fi
 
-# Reset identity to avoid Netdata collisions
-systemctl stop netdata
-rm -f /etc/machine-id /var/lib/dbus/machine-id
-dbus-uuidgen --ensure=/etc/machine-id
-find /var/lib/netdata -name "*unique.id*" -delete
-
-# Apply configs
-cp /vagrant/configs/netdata-stream-child.conf /etc/netdata/stream.conf
-sed -i "s/API_KEY_PLACEHOLDER/${NETDATA_API_KEY}/g" /etc/netdata/stream.conf
+# Apply the Parent stream configuration
+cp /vagrant/configs/netdata-stream-parent.conf /etc/netdata/stream.conf
 chown netdata:netdata /etc/netdata/stream.conf
 chmod 644 /etc/netdata/stream.conf
 
-systemctl start netdata
+systemctl restart netdata
+echo "Netdata Parent Hub Operational!"
 
-# Verify connection
-MAX_RETRIES=15
-COUNT=0
-while ! ss -ant | grep "192.168.56.10:19999" | grep "ESTAB" >/dev/null; do
-    if [ $COUNT -ge $MAX_RETRIES ]; then
-        echo "Stream handshake failed. Logs:"
-        tail -n 20 /var/log/netdata/error.log
-        exit 1
-    fi
-    [ $COUNT -eq 5 ] && systemctl restart netdata
-    sleep 2
-    ((COUNT++))
-done
-echo "Success: Streaming to Parent!"
+# Docker Backend App Build and Run
+cd /vagrant/app/backend
 
-# Docker setup
+# Clean up stale containers from previous runs
+docker rm -f backend-app 2>/dev/null || true
 
-sudo systemctl enable --now docker
-sudo usermod -aG docker devops
+# Build and execute the containerized FastAPI application
+docker build -t infra-backend .
+# Prefer the primary private network address (eth1) for SERVER_IP; fall back to hostname -I
+SERVER_IP="$(ip -4 addr show dev eth1 2>/dev/null | grep -oP '(?<=inet\s)\d+(?:\.\d+){3}' || hostname -I | awk '{print $1}')"
+docker run -d --name backend-app \
+    -e SERVER_IP="$SERVER_IP" \
+    -p 8000:8000 \
+    infra-backend
+
+echo "Success: Containerized FastAPI Backend is deployed!"

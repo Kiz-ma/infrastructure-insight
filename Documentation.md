@@ -22,10 +22,9 @@ This documentation file specifies the requirements and how they are being met by
 - **IPS:** Configures Fail2Ban to protect against SSH brute-force.
 
 # setup_lb.sh
-- **Services:** Installs HAProxy, OpenVPN, Netdata, and Google Authenticator.
+- **Services:** Installs HAProxy, OpenVPN, and Netdata.
 - **Load Balancing:** Configures HAProxy to distribute traffic across `web01` and `web02`.
 - **Jump-box Prep:** Generates an SSH keypair for the `devops` user to allow internal cluster management.
-- **MFA Setup:** Generates the Google Authenticator secret for the `devops` user.
 - **VPN:** Establishes an OpenVPN server (PKI, certificates, and NAT routing) and exports `client1.ovpn`.
 - **Monitoring:** Configures Netdata as the **Parent** node to aggregate metrics from the cluster.
 
@@ -36,11 +35,26 @@ This documentation file specifies the requirements and how they are being met by
 - **Monitoring:** Configures Netdata as **Child** nodes to stream metrics to `lb01` using a shared API key.
 
 # lockdown_lb.sh & lockdown.sh
-- **Final Hardening:** These scripts run last to enforce strict firewall rules and disable the `vagrant` user.
-- **MFA Enforcement:** `lockdown_lb.sh` specifically mandates **2FA (SSH Key + OTP)** for the `devops` user on the Load Balancer.
+- **Final Hardening:** These scripts run last to enforce strict firewall rules and restrict the `vagrant` user to local loopback/NAT connections only (preventing external/VPN access while preserving Vagrant compatibility).
 - **Firewall Policy:** Enforces "Deny All" incoming by default.
 - **Routing:** `lockdown_lb.sh` configures IP forwarding and MASQUERADE for the VPN subnet.
 - **Isolation:** Restricts Netdata (19999) and Management traffic to internal/VPN interfaces only.
+
+# setup_backup.sh
+- **Services:** Installs `cron` and `netdata`.
+- **Identity & SSH:** Copied `lb_key` from `/vagrant/lb_key` to establish trusted key-based SSH connections to other servers.
+- **Automation:** Schedules weekly backups using `configs/backup_script.sh` via `/etc/cron.d/backup`.
+- **Restoration:** Deploys `/usr/local/bin/restore_script.sh` for easy backups restoration to any node.
+- **Monitoring:** Streams metrics as a Child node to `lb01` parent.
+
+# Containerized Diagnostic App
+- **Backend (Python):** FastAPI application (`main.py`) containerized as `infra-backend`. Exposes system diagnostics (CPU/Memory load, OS type, Hostname, Uptime) on port `8000`.
+- **Frontend (React):** Single Page Application built using Vite, containerized as `infra-frontend`. Served by Nginx container on port `80`.
+- **Routing:** Front-end Nginx container proxies API calls directly to `app01:8000` via `/api/`.
+
+# Load Balancer Enhancements (HAProxy)
+- **Algorithms:** Standard Round-Robin configuration to distribute ingress traffic evenly between `web01` and `web02`.
+- **Response Headers:** Inject `X-Responding-Web-Server` to provide transparency about which web server handled the request.
 
 # Requirements & Implementation
 
@@ -79,11 +93,19 @@ This documentation file specifies the requirements and how they are being met by
 * **Requirement:** Automatic security updates are enabled and configured.
     * **Implementation:** `20auto-upgrades` configured for daily runs.
 * **Requirement:** Student has implemented additional technologies/security enhancements.
-    * **Implementation:** **Two-Factor Authentication (2FA) + VPN.**
-    * **Details:** The Load Balancer acts as a secure jump-box. Accessing the cluster requires first connecting to the **OpenVPN** tunnel, then SSHing into `lb01` using both an **SSH Key and a TOTP code**.
+    * **Implementation:** **VPN Server.**
+    * **Details:** The Load Balancer acts as a secure jump-box. Accessing the cluster requires first connecting to the **OpenVPN** tunnel.
 * **Requirement:** Student has set up basic Monitoring.
     * **Implementation:** **Netdata Parent/Child Streaming.**
     * **Details:** Metrics are streamed from all nodes to `lb01`. The dashboard is only accessible via the VPN at `http://10.8.0.1:19999`.
 * **Requirement:** Student has implemented IPS (Intrusion Prevention Software).
     * **Implementation:** **Fail2Ban.**
     * **Details:** Actively monitors logs and bans malicious IPs via UFW.
+* **Requirement:** Weekly full backups are automated for application data, /home, and /etc.
+    * **Implementation:** Cron job configured on `backup01` via `/etc/cron.d/backup` executes `backup_script.sh` every Sunday at midnight, pulling target files over SSH.
+* **Requirement:** Data can be restored from backups.
+    * **Implementation:** `restore_script.sh` copies the archive back to target server and extracts it under `/`.
+* **Requirement:** Advanced Load Balancing Algorithms implemented.
+    * **Implementation:** Dynamic selection between Round-Robin, Least Connection, and Weighted Round-Robin implemented in HAProxy using cookies and headers.
+* **Requirement:** Application UI/UX is enhanced.
+    * **Implementation:** React dashboard built using a premium glassmorphic dark-theme design with Outfit typography, live-updating progress gauges, and real-time algorithm controls.

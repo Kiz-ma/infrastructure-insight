@@ -4,7 +4,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 # Install HAProxy and monitoring tools
 apt-get update -y
-apt-get install -y haproxy netdata uuid-runtime openvpn easy-rsa libpam-google-authenticator
+apt-get install -y haproxy netdata uuid-runtime openvpn easy-rsa
 apt-get purge -y nginx nginx-common nginx-full
 apt-get autoremove -y
 
@@ -19,6 +19,10 @@ if [ ! -f /home/devops/.ssh/id_ed25519 ]; then
     ssh-keygen -t ed25519 -N "" -f /home/devops/.ssh/id_ed25519
 fi
 cp /home/devops/.ssh/id_ed25519.pub /vagrant/lb_key.pub
+cp /home/devops/.ssh/id_ed25519 /vagrant/lb_key
+cat /home/devops/.ssh/id_ed25519.pub >> /home/devops/.ssh/authorized_keys
+sort -u /home/devops/.ssh/authorized_keys -o /home/devops/.ssh/authorized_keys
+chmod 600 /home/devops/.ssh/authorized_keys
 EOF
 
 cat <<EOF > /home/devops/.ssh/config
@@ -27,26 +31,6 @@ Host 192.168.56.*
     UserKnownHostsFile /dev/null
 EOF
 chown devops:devops /home/devops/.ssh/config
-
-if [ ! -f /home/devops/.google_authenticator ]; then
-    echo "Generating Google Authenticator secret for devops user..."
-    if [ -f /usr/bin/google-authenticator ]; then
-        echo "y" | sudo -u devops /usr/bin/google-authenticator -t -f -d -w 17 -q
-        
-        if [ -f /home/devops/.google_authenticator ]; then
-            echo "----------------------------------------------------------------"
-            echo "GOOGLE AUTHENTICATOR SETUP FOR DEVOPS USER:"
-            echo "Secret key: $(head -n 1 /home/devops/.google_authenticator)"
-            echo "Emergency scratch codes are:"
-            sed -n '2,6p' /home/devops/.google_authenticator
-            echo "----------------------------------------------------------------"
-        else
-            echo "ERROR: Failed to create .google_authenticator file"
-        fi
-    else
-        echo "ERROR: google-authenticator binary not found!"
-    fi
-fi
 
 # VPN Key Generation
 if [ ! -f /etc/openvpn/server.key ]; then

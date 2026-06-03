@@ -5,14 +5,6 @@ export DEBIAN_FRONTEND=noninteractive
 rm -rf /etc/ssh/sshd_config.d/*
 cp /vagrant/configs/sshd_config /etc/ssh/sshd_config
 
-# Add MFA requirement for lb01
-cat <<EOF >> /etc/ssh/sshd_config
-Match User devops
-    AuthenticationMethods publickey,keyboard-interactive
-    KbdInteractiveAuthentication yes
-EOF
-
-cp /vagrant/configs/sshd_PAM /etc/pam.d/sshd
 systemctl restart ssh
 
 # UFW Firewall & NAT
@@ -50,5 +42,5 @@ ufw --force enable
 rm -f /tmp/vagrant-shell
 
 ## KILL VAGRANT USER
-usermod -L vagrant
-usermod -s /usr/sbin/nologin vagrant
+# usermod -L vagrant
+# usermod -s /usr/sbin/nologin vagrant

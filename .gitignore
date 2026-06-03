@@ -2,5 +2,6 @@
 *.log
 *.box
 lb_key.pub
+lb_key
 client1.ovpn
 netdata_api_key.txt

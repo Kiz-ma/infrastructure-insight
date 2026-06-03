@@ -1,5 +1,9 @@
 Vagrant.configure("2") do |config|
 
+    if Vagrant.has_plugin?("vagrant-vbguest")
+        config.vbguest.auto_update = false
+    end
+
     # Place new private ssh key into each VM
     config.ssh.insert_key = true
     config.vm.boot_timeout = 600
@@ -51,5 +55,14 @@ Vagrant.configure("2") do |config|
         app.vm.network "private_network", ip: "192.168.56.13"
         app.vm.provision "shell", path: "setup_app.sh", run: "always"
         app.vm.provision "shell", path: "lockdown.sh", run: "always"
+    end
+
+    # Define the Backup Server
+    config.vm.define "backup01" do |backup|
+        backup.vm.hostname = "backup01"
+        backup.vm.box = "bento/ubuntu-24.04"
+        backup.vm.network "private_network", ip: "192.168.56.14"
+        backup.vm.provision "shell", path: "setup_backup.sh"
+        backup.vm.provision "shell", path: "lockdown.sh"
     end
 end

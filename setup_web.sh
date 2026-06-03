@@ -2,15 +2,13 @@
 
 export DEBIAN_FRONTEND=noninteractive
 
-# Install nginx and netdata
 apt-get update -y
-apt-get install -y nginx netdata
+apt-get install -y netdata docker.io
 
-# Nginx config
-cp /vagrant/configs/nginx-site.conf /etc/nginx/sites-available/default
-echo "<h1>Welcome to $(hostname)</h1>" > /var/www/html/index.html
-chmod 644 /var/www/html/index.html
-systemctl restart nginx
+# Start and enable Docker daemon
+systemctl enable --now docker
+# Allow your devops user to run docker commands without sudo
+usermod -aG docker devops
 
 # SSH setup
 sudo -u devops bash <<EOF
@@ -72,6 +70,17 @@ done
 echo "Success: Streaming to Parent!"
 
 # Docker setup
+cp /vagrant/configs/nginx-container.conf /vagrant/app/frontend/nginx-container.conf
 cd /vagrant/app/frontend
-sudo docker build -t infra-frontend .
-sudo docker run -d --name frontend-app -p 80:80 infra-frontend
+
+# Clean up any existing stale containers if running a reprovision
+docker rm -f frontend-app 2>/dev/null || true
+
+# Build and run the React container
+docker build -t infra-frontend .
+rm -f nginx-container.conf
+
+docker run -d --name frontend-app \
+  --hostname $(hostname) \
+  -e SERVER_NAME=$(hostname) \
+  -p 80:80 infra-frontend

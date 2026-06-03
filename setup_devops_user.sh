@@ -14,6 +14,7 @@ cat <<EOF | sudo tee -a /etc/hosts
 192.168.56.11 web01
 192.168.56.12 web02
 192.168.56.13 app01
+192.168.56.14 backup01
 EOF
 
 # Ensure vagrant has passwordless sudo for automation
@@ -42,6 +43,7 @@ chmod 0440 /etc/sudoers
 rm -f /etc/sudoers.d/*
 echo "vagrant ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/vagrant
 echo "devops ALL=(ALL) ALL" > /etc/sudoers.d/devops
+echo "devops ALL=(ALL) NOPASSWD: /usr/bin/tar, /bin/tar" >> /etc/sudoers.d/devops
 
 chmod 0440 /etc/sudoers.d/vagrant /etc/sudoers.d/devops
 
