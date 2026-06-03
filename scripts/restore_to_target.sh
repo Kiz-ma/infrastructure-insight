@@ -35,11 +35,13 @@ fi
 
 BASE=$(basename "$ARCHIVE")
 
+SSH_OPTIONS="-i /home/devops/.ssh/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+
 echo "Copying $ARCHIVE -> devops@${TARGET}:/tmp/$BASE"
-scp -o StrictHostKeyChecking=no "$ARCHIVE" "devops@${TARGET}:/tmp/$BASE"
+scp $SSH_OPTIONS "$ARCHIVE" "devops@${TARGET}:/tmp/$BASE"
 
 echo "Listing archive contents (first 50 lines) on target"
-ssh -o StrictHostKeyChecking=no devops@"${TARGET}" "tar -tzf /tmp/$BASE | sed -n '1,50p'" || true
+ssh $SSH_OPTIONS devops@"${TARGET}" "tar -tzf /tmp/$BASE | sed -n '1,50p'" || true
 
 if [ "$DRY_RUN" = true ]; then
   echo "Dry-run enabled; skipping extract. To perform the restore, re-run without --dry-run."
@@ -47,7 +49,7 @@ if [ "$DRY_RUN" = true ]; then
 fi
 
 echo "Extracting archive on ${TARGET} (requires sudo)"
-ssh -o StrictHostKeyChecking=no devops@"${TARGET}" "sudo tar -xzf /tmp/$BASE -C / && sudo rm -f /tmp/$BASE"
+ssh $SSH_OPTIONS devops@"${TARGET}" "sudo -n tar -xzf /tmp/$BASE -C / && rm -f /tmp/$BASE"
 
 if [ $? -eq 0 ]; then
   echo "Restore completed successfully to ${TARGET}"
