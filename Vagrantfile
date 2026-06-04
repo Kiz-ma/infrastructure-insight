@@ -21,7 +21,6 @@ Vagrant.configure("2") do |config|
         lb.vm.hostname = "lb01"
         lb.vm.box = "bento/ubuntu-24.04"
         lb.vm.network "private_network", ip: "192.168.56.10"
-        lb.vm.network "forwarded_port", guest: 1194, host: 1194, protocol: "udp"
 
         lb.vm.provider "virtualbox" do |vb|
             vb.memory = 1024

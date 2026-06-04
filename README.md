@@ -11,7 +11,6 @@ The infrastructure consists of 5 virtual machines provisioned via Vagrant and Vi
 1. **Load Balancer (`lb01` - 192.168.56.10):**
    - Runs HAProxy to load balance traffic across web servers (`web01` and `web02`).
    - Collects system metrics from all VMs using Netdata.
-   - Includes OpenVPN server for optional remote access.
 2. **Web Server 1 (`web01` - 192.168.56.11):**
    - Serves a React dashboard via Nginx on port 80.
    - Proxies API requests to the backend server on port 8000.
@@ -28,7 +27,7 @@ The infrastructure consists of 5 virtual machines provisioned via Vagrant and Vi
 
 ```mermaid
 graph TD
-    Client[Client Browser / VPN] -->|Port 80/443| LB[Load Balancer 01]
+   Client[Client Browser] -->|Port 80/443| LB[Load Balancer 01]
 
     subgraph Web Nodes
         LB -->|Round-Robin| Web1[Web 01: Nginx + React]
@@ -58,7 +57,7 @@ HAProxy will swap between web01 and web02 for each request made by the client, l
 
 ### 2. Diagnostic Dashboard (React + FastAPI)
 
-- **Live Metrics:** Updates CPU, memory, uptime, and other system details every 3 seconds.
+- **Live Cluster Metrics:** Shows live CPU usage (progress bar), system memory usage (progress bar), uptime, hostname, and OS type for **each** individual machine in the cluster, updated in real time (every 3 seconds).
 - **Cluster Status:** Shows which VMs are online and which are offline.
 - **Server Info:** Displays which web server handled each request and the load balancing algorithm in use.
 
@@ -95,10 +94,34 @@ Once provisioning completes, open your browser and access the dashboard
    ```
    http://192.168.56.10/
    ```
-2. Access the Netdata analytics dashboard:
+2. Fetch raw aggregated cluster metrics JSON via curl:
    ```
-   http://10.8.0.1:19999/
+   curl http://192.168.56.10/api/metrics
    ```
+3. Access the Netdata analytics dashboard (via the load balancer):
+   ```
+   http://192.168.56.10:19999/
+   ```
+
+---
+
+## Security & Firewall (UFW) Configuration
+
+Each node in the cluster is secured with UFW rules that implement the principle of least privilege. Below is the breakdown of the allowed ports and the reasoning for each rule.
+
+| VM | Port / Protocol | Allowed Source(s) | Reasoning |
+|---|---|---|---|
+| **`lb01`** (Load Balancer) | `22/tcp` | Anywhere | Allows SSH access for server management and Vagrant control. |
+| | `80/tcp` | Anywhere | Allows visitors to access the website. |
+| | `19999/tcp` | `192.168.56.10` (Self)<br>`192.168.56.11` (`web01`)<br>`192.168.56.12` (`web02`)<br>`192.168.56.13` (`app01`)<br>`192.168.56.14` (`backup01`) | Allows child VMs to stream health metrics here. |
+| | `19999/tcp` | `192.168.56.1` (Host) | Allows the host computer to open the Netdata dashboard. |
+| **`web01`** & **`web02`** (Web Nodes) | `22/tcp` | Anywhere | Allows SSH access. |
+| | `80/tcp` | `192.168.56.10` (`lb01`) | Ensures web traffic only comes through the load balancer. |
+| **`app01`** (App Server) | `22/tcp` | Anywhere | Allows SSH access. |
+| | `8000/tcp` | `192.168.56.11` (`web01`) / `192.168.56.12` (`web02`) | Ensures backend API requests only come from the web servers. |
+| | `19999/tcp` | `192.168.56.10` (`lb01`) | Allows the load balancer to collect this VM's health metrics. |
+| **`backup01`** (Backup Node) | `22/tcp` | Anywhere | Allows SSH access. |
+| | `19999/tcp` | `192.168.56.10` (`lb01`) | Allows the load balancer to collect this VM's health metrics. |
 
 ---
 

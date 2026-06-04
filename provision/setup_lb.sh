@@ -3,7 +3,7 @@ set -euo pipefail
 
 source /vagrant/provision/common.sh
 
-install_packages haproxy netdata uuid-runtime openvpn easy-rsa
+install_packages haproxy netdata uuid-runtime
 apt-get purge -y nginx nginx-common nginx-full
 apt-get autoremove -y
 
@@ -31,44 +31,7 @@ Host 192.168.56.*
 EOF
 chown devops:devops /home/devops/.ssh/config
 
-# VPN Key Generation
-if [ ! -f /etc/openvpn/server.key ]; then
-    make-cadir /etc/openvpn/easy-rsa
-    cd /etc/openvpn/easy-rsa
-    export EASYRSA_BATCH=1
-    ./easyrsa init-pki
-    ./easyrsa build-ca nopass
-    ./easyrsa gen-req server nopass
-    ./easyrsa sign-req server server
-    ./easyrsa gen-dh
-    openvpn --genkey --secret ta.key
-    ./easyrsa gen-req client1 nopass
-    ./easyrsa sign-req client client1
-    cp pki/ca.crt pki/issued/server.crt pki/private/server.key pki/dh.pem ta.key /etc/openvpn/
-fi
-
-# Build from configs
-cp /vagrant/configs/openvpn-server.conf /etc/openvpn/server.conf
-systemctl start openvpn@server
-systemctl enable openvpn@server
-
-# Create client OVPN file
-{
-    cat /vagrant/configs/openvpn-client-template.txt
-    echo "<ca>"
-    cat /etc/openvpn/ca.crt
-    echo "</ca>"
-    echo "<cert>"
-    cat /etc/openvpn/easy-rsa/pki/issued/client1.crt
-    echo "</cert>"
-    echo "<key>"
-    cat /etc/openvpn/easy-rsa/pki/private/client1.key
-    echo "</key>"
-    echo "<tls-auth>"
-    cat /etc/openvpn/ta.key
-    echo "</tls-auth>"
-} > /vagrant/keys/client1.ovpn
-chmod 600 /vagrant/keys/client1.ovpn
+# OpenVPN removed: no VPN setup in this deployment
 
 # Netdata setup
 mkdir -p /etc/netdata

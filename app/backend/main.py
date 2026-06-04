@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 import psutil
 import platform
 import os
@@ -23,73 +23,109 @@ def is_port_open(ip: str, port: int, timeout: float = 1.0) -> bool:
     except OSError:
         return False
 
+import urllib.request
+import json
+
+def fetch_netdata(url: str):
+    try:
+        req = urllib.request.Request(url)
+        with urllib.request.urlopen(req, timeout=1.5) as response:
+            return json.loads(response.read().decode())
+    except Exception:
+        return None
+
 @app.get("/")
 def read_root():
     return {"message": "VM Diagnostics Backend", "timestamp": datetime.now()}
 
 @app.get("/metrics")
-def get_metrics():
-    return {
-        "hostname": platform.node(),
-        "os_type": f"{platform.system()} {platform.release()}",
-        "cpu_usage_percent": psutil.cpu_percent(interval=1),
-        "cpu_count": psutil.cpu_count(),
-        "memory": {
-            "total_gb": round(psutil.virtual_memory().total / (1024 ** 3), 2),
-            "available_gb": round(psutil.virtual_memory().available / (1024 ** 3), 2),
-            "used_gb": round(psutil.virtual_memory().used / (1024 ** 3), 2),
-            "used_percent": psutil.virtual_memory().percent,
-        },
-        "uptime": round((datetime.now() - datetime.fromtimestamp(psutil.boot_time())).total_seconds() / 3600, 2),
-        "responding_server_ip": os.getenv("SERVER_IP", "Unknown")
-    }
-
-@app.get("/cluster-status")
-def get_cluster_status():
-    # Determine if this process is running on the same host as any VM entries.
-    server_ip_env = os.getenv("SERVER_IP", "")
-    server_ips = server_ip_env.split() if server_ip_env else []
-
-    # Collect local interface addresses (best-effort)
-    local_ips = set()
-    try:
-        for res in socket.getaddrinfo(socket.gethostname(), None):
-            local_ips.add(res[4][0])
-    except Exception:
-        pass
-    local_ips.add("127.0.0.1")
-
-    checked_at = datetime.utcnow().isoformat() + 'Z'
-    cluster = []
+def get_metrics(request: Request):
+    responding_web_server = request.headers.get("X-Responding-Web-Server", "Unknown")
+    
+    cluster_metrics = []
     for vm in VM_CLUSTER:
-        port = vm["check_port"]
-
-        # If the VM IP appears in SERVER_IP or local interfaces, prefer checking localhost first
-        is_local_vm = (vm.get("ip") in server_ips) or (vm.get("ip") in local_ips)
-        targets = ["127.0.0.1", vm["ip"]] if is_local_vm else [vm["ip"]]
-
+        name = vm["name"]
+        ip = vm["ip"]
+        role = vm["role"]
+        
+        # Default fallback values
         status = "offline"
-        note = ""
-        for target in targets:
-            try:
-                online = is_port_open(target, port, timeout=0.7)
-                if online:
-                    status = "online"
-                    note = f"Port {port} reachable via {target}"
-                    break
-                else:
-                    note = f"Port {port} unreachable via {target}"
-            except Exception as e:
-                status = "unknown"
-                note = f"Error checking port {port} on {target}: {str(e)[:120]}"
-                break
-
-        cluster.append({
-            "name": vm["name"],
-            "ip": vm["ip"],
-            "role": vm["role"],
+        hostname = name
+        os_type = "Unknown"
+        cpu_usage_percent = 0.0
+        cpu_count = 1
+        memory_total_gb = 0.0
+        memory_used_gb = 0.0
+        memory_used_percent = 0.0
+        uptime_hours = 0.0
+        
+        # Query netdata on lb01 (192.168.56.10:19999)
+        info = fetch_netdata(f"http://192.168.56.10:19999/host/{name}/api/v1/info")
+        base_url = f"http://192.168.56.10:19999/host/{name}"
+        
+        if not info and name == "app01":
+            info = fetch_netdata("http://127.0.0.1:19999/api/v1/info")
+            base_url = "http://127.0.0.1:19999"
+            
+        if info:
+            status = "online"
+            hostname = info.get("hostname", name)
+            os_type = f"{info.get('os_name', 'Linux')} {info.get('os_version', '')}".strip()
+            cpu_count = int(info.get("cores_total", 1))
+            
+            # Fetch CPU usage
+            cpu_data = fetch_netdata(f"{base_url}/api/v1/data?chart=system.cpu&after=-2&points=1")
+            if cpu_data and "data" in cpu_data and cpu_data["data"]:
+                labels = cpu_data.get("labels", [])
+                values = cpu_data["data"][0]
+                active_sum = 0.0
+                for label, val in zip(labels, values):
+                    if label in ["user", "system", "nice", "softirq", "irq", "steal", "guest", "guest_nice"]:
+                        if val is not None:
+                            active_sum += float(val)
+                cpu_usage_percent = round(active_sum, 1)
+            
+            # Fetch RAM usage
+            ram_data = fetch_netdata(f"{base_url}/api/v1/data?chart=system.ram&after=-2&points=1")
+            if ram_data and "data" in ram_data and ram_data["data"]:
+                labels = ram_data.get("labels", [])
+                values = ram_data["data"][0]
+                ram_metrics = dict(zip(labels, values))
+                
+                free = float(ram_metrics.get("free", 0.0))
+                used = float(ram_metrics.get("used", 0.0))
+                cached = float(ram_metrics.get("cached", 0.0))
+                buffers = float(ram_metrics.get("buffers", 0.0))
+                
+                total = free + used + cached + buffers
+                if total > 0:
+                    memory_total_gb = round(total / 1024, 2)
+                    memory_used_gb = round(used / 1024, 2)
+                    memory_used_percent = round((used / total) * 100, 1)
+            
+            # Fetch Uptime (from system.uptime)
+            uptime_data = fetch_netdata(f"{base_url}/api/v1/data?chart=system.uptime&after=-2&points=1")
+            if uptime_data and "data" in uptime_data and uptime_data["data"]:
+                uptime_hours = round(float(uptime_data["data"][0][1]) / 3600, 1)
+        
+        cluster_metrics.append({
+            "name": name,
+            "ip": ip,
+            "role": role,
             "status": status,
-            "checked_at": checked_at,
-            "note": note
+            "hostname": hostname,
+            "os_type": os_type,
+            "cpu_usage_percent": cpu_usage_percent,
+            "cpu_count": cpu_count,
+            "memory": {
+                "total_gb": memory_total_gb,
+                "used_gb": memory_used_gb,
+                "used_percent": memory_used_percent
+            },
+            "uptime": uptime_hours
         })
-    return cluster
+        
+    return {
+        "responding_web_server": responding_web_server,
+        "cluster": cluster_metrics
+    }

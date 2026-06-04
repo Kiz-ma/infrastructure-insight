@@ -16,9 +16,12 @@ systemctl daemon-reload
 wait_for_file /vagrant/keys/lb_key.pub 30
 ensure_ssh_authorized_key devops /vagrant/keys/lb_key.pub
 
-ufw_allow_rules 'from 192.168.56.11 to any port 8000' 'from 192.168.56.12 to any port 8000' '19999/tcp'
+ufw_allow_rules 'from 192.168.56.11 to any port 8000' 'from 192.168.56.12 to any port 8000' 'from 192.168.56.10 to any port 19999'
 
-if [ ! -f /etc/netdata/netdata_api_key.txt ]; then
+if [ -f /vagrant/keys/netdata_api_key.txt ]; then
+  NETDATA_API_KEY=$(cat /vagrant/keys/netdata_api_key.txt | tr -d '\r\n')
+  echo "$NETDATA_API_KEY" > /etc/netdata/netdata_api_key.txt
+elif [ ! -f /etc/netdata/netdata_api_key.txt ]; then
   NETDATA_API_KEY=$(uuidgen)
   echo "$NETDATA_API_KEY" > /etc/netdata/netdata_api_key.txt
   cp /etc/netdata/netdata_api_key.txt /vagrant/keys/netdata_api_key.txt
@@ -40,8 +43,8 @@ docker build -t infra-backend .
 # Prefer the primary private network address (eth1) for SERVER_IP; fall back to hostname -I
 SERVER_IP="$(ip -4 addr show dev eth1 2>/dev/null | grep -oP '(?<=inet\s)\d+(?:\.\d+){3}' || hostname -I | awk '{print $1}')"
 docker run -d --name backend-app \
+    --network host \
     -e SERVER_IP="$SERVER_IP" \
-    -p 8000:8000 \
     infra-backend
 
 echo "Success: Containerized FastAPI Backend is deployed!"

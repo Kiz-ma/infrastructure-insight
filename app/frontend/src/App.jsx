@@ -1,23 +1,10 @@
 import { useState, useEffect } from "react";
 
 function App() {
-  const [metrics, setMetrics] = useState({
-    hostname: "",
-    os_type: "",
-    responding_server_ip: "",
-    uptime: 0,
-    cpu_usage_percent: 0,
-    cpu_count: 0,
-    memory: {
-      used_percent: 0,
-      used_gb: 0,
-      total_gb: 0,
-    },
-  });
+  const [cluster, setCluster] = useState([]);
   const [respondingServer, setRespondingServer] = useState("Unknown");
   const [loading, setLoading] = useState(true);
   const [errorCount, setErrorCount] = useState(0);
-  const [clusterStatus, setClusterStatus] = useState([]);
 
   const fetchMetrics = () => {
     fetch("/api/metrics")
@@ -27,7 +14,12 @@ function App() {
         return res.json();
       })
       .then((data) => {
-        setMetrics(data);
+        if (data.cluster) {
+          setCluster(data.cluster);
+        }
+        if (data.responding_web_server && data.responding_web_server !== "Unknown") {
+          setRespondingServer(data.responding_web_server);
+        }
         setLoading(false);
         setErrorCount(0);
       })
@@ -38,35 +30,22 @@ function App() {
       });
   };
 
-  const fetchClusterStatus = () => {
-    fetch("/api/cluster-status")
-      .then((res) => res.json())
-      .then((data) => {
-        setClusterStatus(data);
-      })
-      .catch((err) => {
-        console.error("Error fetching cluster status:", err);
-      });
-  };
-
   useEffect(() => {
     fetchMetrics();
-    fetchClusterStatus();
     // Poll every 3 seconds for live metrics updating
     const interval = setInterval(() => {
       fetchMetrics();
-      fetchClusterStatus();
     }, 3000);
     return () => clearInterval(interval);
   }, []);
 
   if (loading) {
     return (
-      <div className="loader-container">
-        <div className="spinner"></div>
-        <div className="loading-text">Scanning Infrastructure Insight...</div>
+      <div className="loader-container" style={{ padding: "50px 0" }}>
+        <div className="spinner" style={{ margin: "0 auto" }}></div>
+        <div className="loading-text" style={{ marginTop: "1rem" }}>Scanning Infrastructure Insight...</div>
         {errorCount > 0 && (
-          <p style={{ color: "var(--accent-rose)", fontSize: "0.9rem" }}>
+          <p style={{ color: "red", fontSize: "0.9rem" }}>
             Retrying connection... (Attempt {errorCount})
           </p>
         )}
@@ -83,206 +62,109 @@ function App() {
             Real-Time Multi-VM Cluster Diagnostics & Round-Robin Load Balancer
           </p>
         </div>
-        <div className="status-tag">
-          <div className="status-dot"></div>
+        <div className="status-tag" style={{ background: "#e0ffe0", color: "#007700", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#00aa00", display: "inline-block" }}></span>
           Live Connection
         </div>
       </header>
 
       <main className="dashboard-grid">
         {/* Load Balancer Traffic Info */}
-        <section className="card col-8">
+        <section className="card col-12" style={{ marginBottom: "1rem" }}>
           <h3>Load Balancer Status</h3>
-          <p
-            style={{
-              color: "var(--text-muted)",
-              fontSize: "0.95rem",
-              marginBottom: "1.5rem",
-            }}
-          >
+          <p style={{ color: "#666", fontSize: "0.95rem", margin: "0.5rem 0 1rem 0" }}>
             Requests are load balanced across the active web servers using a
-            standard <strong>Round-Robin</strong> strategy. The indicator below
-            shows the server that handled the most recent API call in real time.
+            standard <strong>Round-Robin</strong> strategy. The badge below
+            shows the web server that handled the most recent API call in real time.
           </p>
-          <div
-            className="traffic-indicator"
-            style={{ padding: "1rem 1.25rem" }}
-          >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f9f9f9", padding: "0.75rem 1rem", borderRadius: "0.25rem", border: "1px solid #eee" }}>
             <div>
-              Active Strategy:{" "}
-              <strong style={{ color: "var(--accent-purple)" }}>
-                ROUND-ROBIN
-              </strong>
+              Active Strategy: <strong style={{ color: "#7b2cbf" }}>ROUND-ROBIN</strong>
             </div>
             <div>
               Responding Web Server:{" "}
-              <span className={`server-badge ${respondingServer}`}>
+              <span style={{ background: "#e0f2fe", color: "#0369a1", padding: "0.2rem 0.5rem", borderRadius: "0.25rem", fontWeight: "bold" }}>
                 {respondingServer.toUpperCase()}
               </span>
             </div>
           </div>
         </section>
 
-        {/* Server Identity */}
-        <section className="card col-4">
-          <h3>Target VM Identity</h3>
-          <div className="server-info-grid">
-            <div className="info-item">
-              <span className="info-label">Host Name</span>
-              {metrics && metrics.hostname && (
-                <span className="info-value highlight">{metrics.hostname}</span>
-              )}
+        {/* Cluster VM Status List */}
+        {cluster.map((vm) => (
+          <section key={vm.name} className="card col-4" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h3 style={{ margin: 0 }}>{vm.name.toUpperCase()}</h3>
+              <span style={{ 
+                color: vm.status === "online" ? "#00aa00" : "#ff0000", 
+                fontWeight: "bold",
+                fontSize: "0.85rem",
+                background: vm.status === "online" ? "#e0ffe0" : "#ffe0e0",
+                padding: "0.2rem 0.5rem",
+                borderRadius: "0.25rem"
+              }}>
+                {vm.status.toUpperCase()}
+              </span>
             </div>
-            <div className="info-item">
-              <span className="info-label">OS Type</span>
-              {metrics && metrics.os_type && (
-                <span className="info-value">{metrics.os_type}</span>
-              )}
+            
+            <div style={{ fontSize: "0.85rem", color: "#666" }}>
+              <strong>Role:</strong> {vm.role}
             </div>
-            <div className="info-item">
-              <span className="info-label">Backend IP</span>
-              {metrics && metrics.responding_server_ip && (
-                <span className="info-value">
-                  {metrics.responding_server_ip}
-                </span>
-              )}
-            </div>
-            <div className="info-item">
-              <span className="info-label">Uptime</span>
-              {metrics && metrics.uptime !== undefined && (
-                <span className="info-value">{metrics.uptime} hours</span>
-              )}
-            </div>
-          </div>
-        </section>
 
-        {/* Cluster VM Status */}
-        <section className="card col-12">
-          <h3>Cluster VM Status</h3>
-          {clusterStatus.length === 0 ? (
-            <p style={{ color: "var(--text-muted)", marginTop: "1rem" }}>
-              Gathering VM status information…
-            </p>
-          ) : (
-            <div className="vm-status-grid" style={{ marginTop: "1rem" }}>
-              {clusterStatus.map((vm) => (
-                <div
-                  key={vm.name}
-                  className="vm-status-card"
-                  style={{
-                    padding: "1rem",
-                    borderRadius: "1rem",
-                    border: "1px solid rgba(255,255,255,0.08)",
-                    marginBottom: "1rem",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      marginBottom: "0.75rem",
-                    }}
-                  >
-                    <div>
-                      <strong>{vm.name}</strong>{" "}
-                      <span style={{ color: "var(--text-muted)" }}>
-                        ({vm.role})
-                      </span>
-                    </div>
-                    <span
-                      style={{
-                        color:
-                          vm.status === "online"
-                            ? "var(--accent-green)"
-                            : "var(--accent-rose)",
-                      }}
-                    >
-                      {vm.status.toUpperCase()}
-                    </span>
+            <div style={{ borderTop: "1px solid #eee", paddingTop: "0.5rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem" }}>
+                <span className="info-label">Hostname:</span>
+                <span className="info-value">{vm.hostname}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginTop: "0.25rem" }}>
+                <span className="info-label">OS Type:</span>
+                <span className="info-value">{vm.os_type}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginTop: "0.25rem" }}>
+                <span className="info-label">IP Address:</span>
+                <span className="info-value">{vm.ip}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", marginTop: "0.25rem" }}>
+                <span className="info-label">Uptime:</span>
+                <span className="info-value">{vm.uptime > 0 ? `${vm.uptime} hours` : "N/A"}</span>
+              </div>
+            </div>
+
+            {vm.status === "online" ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", borderTop: "1px solid #eee", paddingTop: "0.5rem" }}>
+                {/* CPU Usage */}
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", fontWeight: "bold" }}>
+                    <span>CPU Usage</span>
+                    <span>{vm.cpu_usage_percent}% ({vm.cpu_count} Core)</span>
                   </div>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "0.75rem",
-                    }}
-                  >
-                    <div>
-                      <span className="info-label">IP</span>
-                      <div className="info-value">{vm.ip}</div>
-                    </div>
-                    <div>
-                      <span className="info-label">Checked</span>
-                      <div className="info-value">{vm.checked_at}</div>
-                    </div>
+                  <div style={{ width: "100%", background: "#eee", height: "8px", borderRadius: "4px", marginTop: "0.25rem", overflow: "hidden" }}>
+                    <div style={{ width: `${vm.cpu_usage_percent}%`, background: "#3b82f6", height: "100%" }}></div>
                   </div>
-                  {vm.note && (
-                    <p
-                      style={{
-                        marginTop: "0.75rem",
-                        color: "var(--text-muted)",
-                        fontSize: "0.95rem",
-                      }}
-                    >
-                      {vm.note}
-                    </p>
-                  )}
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
 
-        {/* CPU Stats */}
-        <section className="card col-6">
-          <h3>CPU Workload</h3>
-          <div className="metric-large">
-            {metrics && metrics.cpu_usage_percent !== undefined && (
-              <span>Usage: {metrics.cpu_usage_percent}%</span>
+                {/* Memory Usage */}
+                <div style={{ marginTop: "0.25rem" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem", fontWeight: "bold" }}>
+                    <span>Memory Usage</span>
+                    <span>{vm.memory.used_percent}%</span>
+                  </div>
+                  <div style={{ width: "100%", background: "#eee", height: "8px", borderRadius: "4px", marginTop: "0.25rem", overflow: "hidden" }}>
+                    <div style={{ width: `${vm.memory.used_percent}%`, background: "#8b5cf6", height: "100%" }}></div>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.75rem", color: "#666", marginTop: "0.15rem" }}>
+                    <span>{vm.memory.used_gb} GiB Used</span>
+                    <span>{vm.memory.total_gb} GiB Total</span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div style={{ borderTop: "1px solid #eee", paddingTop: "0.75rem", textAlign: "center", color: "#999", fontSize: "0.9rem", fontStyle: "italic" }}>
+                Metrics unavailable (node is offline)
+              </div>
             )}
-          </div>
-          <div className="progress-container">
-            <div
-              className="progress-bar blue"
-              style={{ width: `${metrics.cpu_usage_percent}%` }}
-            ></div>
-          </div>
-          <div className="metric-meta">
-            {metrics && metrics.cpu_count !== undefined && (
-              <span>Cores: {metrics.cpu_count} CPU(s)</span>
-            )}
-            {metrics && metrics.uptime !== undefined && (
-              <span>Uptime: {metrics.uptime}h</span>
-            )}
-          </div>
-        </section>
-
-        {/* Memory Stats */}
-        <section className="card col-6">
-          <h3>System Memory</h3>
-          <div className="metric-large">
-            {metrics &&
-              metrics.memory &&
-              metrics.memory.used_percent !== undefined && (
-                <span>{metrics.memory.used_percent}</span>
-              )}
-          </div>
-          <div className="progress-container">
-            <div
-              className="progress-bar purple"
-              style={{ width: `${metrics.memory.used_percent}%` }}
-            ></div>
-          </div>
-          <div className="metric-meta">
-            {metrics && metrics.memory && (
-              <>
-                <span>{metrics.memory.used_gb} GiB Used</span>
-                <span>{metrics.memory.total_gb} GiB Total</span>
-              </>
-            )}
-          </div>
-        </section>
+          </section>
+        ))}
       </main>
     </div>
   );
