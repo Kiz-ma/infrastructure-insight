@@ -59,15 +59,20 @@ def get_metrics(request: Request):
         memory_used_percent = 0.0
         uptime_hours = 0.0
         
-        # Query netdata on lb01 (192.168.56.10:19999)
-        info = fetch_netdata(f"http://192.168.56.10:19999/host/{name}/api/v1/info")
-        base_url = f"http://192.168.56.10:19999/host/{name}"
+        # Check if the VM is actually reachable/online
+        is_online = is_port_open(ip, vm["check_port"])
         
-        if not info and name == "app01":
-            info = fetch_netdata("http://127.0.0.1:19999/api/v1/info")
-            base_url = "http://127.0.0.1:19999"
+        info = None
+        if is_online:
+            # Query netdata on lb01 (192.168.56.10:19999)
+            info = fetch_netdata(f"http://192.168.56.10:19999/host/{name}/api/v1/info")
+            base_url = f"http://192.168.56.10:19999/host/{name}"
             
-        if info:
+            if not info and name == "app01":
+                info = fetch_netdata("http://127.0.0.1:19999/api/v1/info")
+                base_url = "http://127.0.0.1:19999"
+            
+        if is_online and info:
             status = "online"
             hostname = info.get("hostname", name)
             os_type = f"{info.get('os_name', 'Linux')} {info.get('os_version', '')}".strip()

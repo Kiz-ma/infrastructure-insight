@@ -53,6 +53,25 @@ function App() {
     );
   }
 
+  const hasOfflineVM = cluster.some((vm) => vm.status !== "online");
+
+  let statusBg = "#e0ffe0";
+  let statusColor = "#007700";
+  let dotBg = "#00aa00";
+  let statusText = "Live Connection";
+
+  if (errorCount > 0) {
+    statusBg = "#ffe0e0";
+    statusColor = "#cc0000";
+    dotBg = "#ff0000";
+    statusText = "Connection Error";
+  } else if (hasOfflineVM) {
+    statusBg = "#fef3c7";
+    statusColor = "#d97706";
+    dotBg = "#f59e0b";
+    statusText = "Some VMs are offline";
+  }
+
   return (
     <div>
       <header>
@@ -62,9 +81,9 @@ function App() {
             Real-Time Multi-VM Cluster Diagnostics & Round-Robin Load Balancer
           </p>
         </div>
-        <div className="status-tag" style={{ background: "#e0ffe0", color: "#007700", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#00aa00", display: "inline-block" }}></span>
-          Live Connection
+        <div className="status-tag" style={{ background: statusBg, color: statusColor, display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: dotBg, display: "inline-block" }}></span>
+          {statusText}
         </div>
       </header>
 
@@ -95,8 +114,8 @@ function App() {
           <section key={vm.name} className="card col-4" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <h3 style={{ margin: 0 }}>{vm.name.toUpperCase()}</h3>
-              <span style={{ 
-                color: vm.status === "online" ? "#00aa00" : "#ff0000", 
+              <span style={{
+                color: vm.status === "online" ? "#00aa00" : "#ff0000",
                 fontWeight: "bold",
                 fontSize: "0.85rem",
                 background: vm.status === "online" ? "#e0ffe0" : "#ffe0e0",
@@ -106,7 +125,7 @@ function App() {
                 {vm.status.toUpperCase()}
               </span>
             </div>
-            
+
             <div style={{ fontSize: "0.85rem", color: "#666" }}>
               <strong>Role:</strong> {vm.role}
             </div>
